@@ -3,6 +3,8 @@
 #include <time.h>
 
 #include "FlashBacklog.h"
+#include "Identity.h"
+#include "Ota.h"
 #include "ReadingQueue.h"
 #include "Sensors.h"
 #include "TimeSync.h"
@@ -13,6 +15,7 @@
 static ReadingQueue backlog;
 static uint32_t nextRowId;
 static uint32_t nextSampleMs;
+static bool provisioned;
 
 static void initBacklog() {
   size_t cap = QUEUE_CAPACITY_INTERNAL;
@@ -67,6 +70,7 @@ static void runCycle() {
     }
     if (linkOk && Uploader::publish(live, backlog.size()) == Uploader::Result::Ok) {
       outcome = "sent";
+      Ota::confirm();
     } else {
       queueRow(live);
       outcome = "upload failed, queued";
@@ -85,9 +89,14 @@ static void runCycle() {
 }
 
 void setup() {
+  Serial.setRxBufferSize(8192);  // room for a provisioning line
   Serial.begin(115200);
   delay(300);
-  Serial.printf("\nRTD logger %s, device %s\n", FW_VERSION, DEVICE_ID);
+  provisioned = Identity::load();
+  Serial.printf("\nRTD logger %s (build %d, %s), device %s\n", FW_VERSION, FW_BUILD, HW_VARIANT,
+                provisioned ? Identity::deviceId() : "NOT PROVISIONED");
+  Ota::begin();
+  if (!provisioned) return;  // wait for tools/provision.py
 
   initBacklog();
   FlashBacklog::begin(backlog);  // brings back anything that was unsent before a reset or power cut
@@ -104,6 +113,18 @@ void setup() {
 }
 
 void loop() {
+  Identity::pollSerial();
+  if (!provisioned) {
+    static uint32_t lastNoteMs;
+    if (millis() - lastNoteMs >= 5000) {
+      lastNoteMs = millis();
+      Serial.println("not provisioned: run tools/provision.py <device name> <port>");
+    }
+    Ota::poll();  // an unprovisioned board on trial still rolls back
+    delay(20);
+    return;
+  }
+  Ota::poll();
   WifiSetup::poll();
   TimeSync::poll();
   Uploader::poll();

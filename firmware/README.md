@@ -101,3 +101,37 @@ To move the device to another network, hold the BOOT button for 5 seconds: the s
 network opens again. If the saved network is unreachable for 10 minutes the setup network also reopens (the saved
 details are kept and still retried). 2.4 GHz networks only. Without a DS3231 fitted the device needs internet for the
 time, so it starts sampling once it has joined a network.
+
+## Setting up a logger (identity and updates)
+
+All loggers run the same firmware. What makes a logger itself (name, probe layout, server addresses, AWS
+certificate) is stored in the board's flash and written once over USB:
+
+```bash
+pio run -e esp32s3-n16r8 -t upload --upload-port COM8      # the common firmware
+python tools/provision.py rtd-logger-02 COM8                # this unit's identity
+```
+
+`tools/provision.py` has the unit list at its top (which channels are PT1000 or 2-wire). Certificates come from
+`../deploy/certs/` (made by `deploy/aws_iot_setup.py`), server addresses from `../deploy/.env`. Flashing the
+firmware again, or an over-the-air update, keeps the identity, the saved Wi-Fi and unsent readings.
+Use the build that matches the board: `esp32s3-n16r8` or `esp32s3-n8r2`.
+
+## Over-the-air updates
+
+A logger checks `https://<server>/ota/<name>/manifest.json` 30 seconds after it comes online and every 6 hours.
+It installs a release only if the release is signed with our key, is for its hardware, has a higher `FW_BUILD`, and
+the downloaded file matches the signed hash. The new version is on trial: it is kept once the cloud accepts a
+reading, and if that does not happen within 10 minutes (or it crashes) the bootloader returns to the previous one.
+A build that was rolled back is not installed again, so the next release needs a higher build number.
+
+To release:
+
+1. Raise `FW_BUILD` (and `FW_VERSION`) in `include/config.h`.
+2. `python tools/ota_release.py publish rtd-logger-02 rtd-logger-03` builds, signs and uploads it, and offers it
+   to exactly the loggers you name. Add `--hardware n8r2` for boards with that module.
+3. `python tools/ota_release.py status` lists what is offered; `withdraw <name>` stops offering.
+
+The signing key is `../deploy/keys/ota_signing.pem` (git-ignored). Back it up: loggers only accept releases signed
+with it, so losing it means updating every logger over USB. Its public half is `include/ota_pubkey.h`.
+Updates need the server's HTTPS address to stay stable; it is stored in each logger's identity.

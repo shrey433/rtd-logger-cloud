@@ -32,6 +32,30 @@ CREATE TABLE IF NOT EXISTS backup_days (
     pushed_at    INTEGER NOT NULL,
     PRIMARY KEY (device_id, day)
 ) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS customers (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    name       TEXT    NOT NULL UNIQUE COLLATE NOCASE,
+    created_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS users (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    username    TEXT    NOT NULL UNIQUE COLLATE NOCASE,
+    password    TEXT    NOT NULL,           -- scrypt, never the password itself
+    role        TEXT    NOT NULL CHECK (role IN ('admin', 'customer')),
+    customer_id INTEGER,
+    disabled    INTEGER NOT NULL DEFAULT 0,
+    created_at  INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS sessions (
+    token_hash TEXT PRIMARY KEY,
+    user_id    INTEGER NOT NULL,
+    expires    INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS device_meta (     -- what the admin sets; readings never change it
+    device_id   TEXT PRIMARY KEY,
+    customer_id INTEGER,
+    label       TEXT
+);
 """
 
 
@@ -46,8 +70,9 @@ def init_db() -> None:
     with connect() as conn:
         conn.executescript(SCHEMA)
         columns = [row["name"] for row in conn.execute("PRAGMA table_info(devices)")]
-        if "backlog" not in columns:  # database created before the device reported its queue
-            conn.execute("ALTER TABLE devices ADD COLUMN backlog INTEGER")
+        for name, kind in (("backlog", "INTEGER"), ("fw_build", "INTEGER"), ("hw", "TEXT")):
+            if name not in columns:  # database created before loggers reported this
+                conn.execute(f"ALTER TABLE devices ADD COLUMN {name} {kind}")
 
 
 @contextmanager
@@ -67,7 +92,8 @@ def connect() -> Iterator[sqlite3.Connection]:
 
 
 def insert_readings(device_id: str, fw_version: str, types: List[str],
-                    rows: List[tuple], backlog: Optional[int] = None) -> List[tuple]:
+                    rows: List[tuple], backlog: Optional[int] = None,
+                    fw_build: Optional[int] = None, hw: Optional[str] = None) -> List[tuple]:
     """rows: (ts, [8 floats or None]). Returns the rows that were new (re-sent ones are skipped)."""
     now = int(time.time())
     inserted: List[tuple] = []
@@ -80,34 +106,32 @@ def insert_readings(device_id: str, fw_version: str, types: List[str],
             if cur.rowcount:
                 inserted.append((ts, values))
         conn.execute(
-            """INSERT INTO devices (device_id, fw_version, types, first_seen, last_seen, backlog)
-               VALUES (?, ?, ?, ?, ?, ?)
+            """INSERT INTO devices (device_id, fw_version, types, first_seen, last_seen, backlog, fw_build, hw)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?)
                ON CONFLICT(device_id) DO UPDATE SET
                  fw_version = excluded.fw_version,
                  types      = excluded.types,
                  last_seen  = excluded.last_seen,
-                 backlog    = excluded.backlog""",
-            (device_id, fw_version, json.dumps(types), now, now, backlog),
+                 backlog    = excluded.backlog,
+                 fw_build   = excluded.fw_build,
+                 hw         = excluded.hw""",
+            (device_id, fw_version, json.dumps(types), now, now, backlog, fw_build, hw),
         )
     return inserted
 
 
-def list_devices() -> List[dict]:
+def list_devices(include_unseen: bool = False) -> List[dict]:
+    """Loggers that have reported, with their owner. include_unseen adds ones only registered by the admin."""
+    sql = ("SELECT d.device_id, d.fw_version, d.types, d.first_seen, d.last_seen, d.backlog, d.fw_build, d.hw, "
+           "m.customer_id, m.label, c.name AS customer FROM devices d "
+           "LEFT JOIN device_meta m ON m.device_id = d.device_id LEFT JOIN customers c ON c.id = m.customer_id")
+    if include_unseen:
+        sql += (" UNION ALL SELECT m.device_id, NULL, NULL, NULL, NULL, NULL, NULL, NULL, m.customer_id, m.label, "
+                "c.name FROM device_meta m LEFT JOIN customers c ON c.id = m.customer_id "
+                "WHERE m.device_id NOT IN (SELECT device_id FROM devices)")
     with connect() as conn:
-        rows = conn.execute(
-            "SELECT device_id, fw_version, types, first_seen, last_seen, backlog FROM devices "
-            "ORDER BY device_id").fetchall()
-    return [
-        {
-            "device_id": r["device_id"],
-            "fw_version": r["fw_version"],
-            "types": json.loads(r["types"]) if r["types"] else [],
-            "first_seen": r["first_seen"],
-            "last_seen": r["last_seen"],
-            "backlog": r["backlog"],
-        }
-        for r in rows
-    ]
+        rows = conn.execute(sql + " ORDER BY 1").fetchall()
+    return [{**dict(r), "types": json.loads(r["types"]) if r["types"] else []} for r in rows]
 
 
 def get_device(device_id: str) -> Optional[dict]:
@@ -115,6 +139,16 @@ def get_device(device_id: str) -> Optional[dict]:
         if d["device_id"] == device_id:
             return d
     return None
+
+
+def list_customers() -> List[dict]:
+    with connect() as conn:
+        rows = conn.execute(
+            "SELECT c.id, c.name, "
+            "(SELECT COUNT(*) FROM device_meta m WHERE m.customer_id = c.id) AS devices, "
+            "(SELECT COUNT(*) FROM users u WHERE u.customer_id = c.id) AS users "
+            "FROM customers c ORDER BY c.name").fetchall()
+    return [dict(r) for r in rows]
 
 
 def recent_rows(device_id: str, n: int) -> List[dict]:

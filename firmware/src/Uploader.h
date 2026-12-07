@@ -19,7 +19,7 @@ void poll();
 // True while the MQTT session to the broker is up.
 bool ready();
 
-// Publishes one reading to rtd/<DEVICE_ID>/telemetry and waits for the broker's acknowledgement.
+// Publishes one reading to rtd/<device name>/telemetry and waits for the broker's acknowledgement.
 // `backlogRows` is how many rows will still be waiting on the device once this one is delivered.
 Result publish(const Reading& row, size_t backlogRows);
 }  // namespace Uploader

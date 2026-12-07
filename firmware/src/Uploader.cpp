@@ -7,17 +7,12 @@
 #include <mqtt_client.h>
 #include <time.h>
 
+#include "Identity.h"
 #include "TimeSync.h"
 #include "config.h"
-#include "secrets.h"
-
-// PEM files from certs/, embedded by PlatformIO (board_build.embed_txtfiles) with a trailing NUL.
-extern const char rootCa[] asm("_binary_certs_AmazonRootCA1_pem_start");
-extern const char deviceCert[] asm("_binary_certs_device_cert_pem_start");
-extern const char deviceKey[] asm("_binary_certs_device_private_key_start");
 
 namespace {
-const char* kTopic = "rtd/" DEVICE_ID "/telemetry";
+String topic;  // rtd/<name>/telemetry
 
 esp_mqtt_client_handle_t client = nullptr;
 bool started = false;
@@ -40,7 +35,7 @@ void onMqttEvent(void*, esp_event_base_t, int32_t eventId, void* eventData) {
       break;
     case MQTT_EVENT_ERROR:
       if (event->error_handle->error_type == MQTT_ERROR_TYPE_CONNECTION_REFUSED)
-        Serial.printf("mqtt: broker refused the connection (code %d), check the IoT policy and DEVICE_ID\n",
+        Serial.printf("mqtt: broker refused the connection (code %d), check the IoT policy and device name\n",
                       (int)event->error_handle->connect_return_code);
       else if (event->error_handle->error_type == MQTT_ERROR_TYPE_TCP_TRANSPORT)
         Serial.printf("mqtt: transport error (tls 0x%x, errno %d)\n",
@@ -63,13 +58,15 @@ String buildBody(const Reading& row, size_t backlogRows) {
   char ts[24];
   isoTime(row.ts, ts, sizeof(ts));
   doc["fw_version"] = FW_VERSION;
+  doc["fw_build"] = FW_BUILD;
+  doc["hw"] = HW_VARIANT;
   doc["backlog"] = (uint32_t)backlogRows;
   doc["ts"] = ts;
   JsonArray channels = doc["channels"].to<JsonArray>();
   for (int ch = 0; ch < kChannels; ch++) {
     JsonObject c = channels.add<JsonObject>();
     c["ch"] = ch + 1;
-    c["type"] = CH_IS_PT1000[ch] ? "PT1000" : "PT100";
+    c["type"] = Identity::isPt1000(ch) ? "PT1000" : "PT100";
     if (isnan(row.temp_c[ch])) c["temp_c"] = nullptr;
     else c["temp_c"] = row.temp_c[ch];
   }
@@ -82,13 +79,14 @@ String buildBody(const Reading& row, size_t backlogRows) {
 namespace Uploader {
 
 void begin() {
-  static String uri = String("mqtts://") + MQTT_HOST + ":" + String(MQTT_PORT);
+  topic = String("rtd/") + Identity::deviceId() + "/telemetry";
+  static String uri = String("mqtts://") + Identity::mqttHost() + ":" + String(MQTT_PORT);
   esp_mqtt_client_config_t cfg = {};
   cfg.broker.address.uri = uri.c_str();
-  cfg.broker.verification.certificate = rootCa;
-  cfg.credentials.client_id = DEVICE_ID;
-  cfg.credentials.authentication.certificate = deviceCert;
-  cfg.credentials.authentication.key = deviceKey;
+  cfg.broker.verification.certificate = Identity::rootCa();
+  cfg.credentials.client_id = Identity::deviceId();
+  cfg.credentials.authentication.certificate = Identity::deviceCert();
+  cfg.credentials.authentication.key = Identity::deviceKey();
   cfg.session.keepalive = 60;
   cfg.network.reconnect_timeout_ms = 5000;
   cfg.network.timeout_ms = 8000;
@@ -100,7 +98,7 @@ void poll() {
   if (started || !client) return;
   if (WiFi.status() != WL_CONNECTED || !TimeSync::valid()) return;
   started = true;
-  Serial.printf("mqtt: connecting to %s as %s\n", MQTT_HOST, DEVICE_ID);
+  Serial.printf("mqtt: connecting to %s as %s\n", Identity::mqttHost(), Identity::deviceId());
   esp_mqtt_client_start(client);
 }
 
@@ -110,7 +108,7 @@ Result publish(const Reading& row, size_t backlogRows) {
   if (!up) return Result::Retry;
   String body = buildBody(row, backlogRows);
   ackedId = 0;
-  int id = esp_mqtt_client_publish(client, kTopic, body.c_str(), body.length(), 1, 0);
+  int id = esp_mqtt_client_publish(client, topic.c_str(), body.c_str(), body.length(), 1, 0);
   if (id <= 0) return Result::Retry;
   uint32_t start = millis();
   while (millis() - start < MQTT_ACK_TIMEOUT_MS) {

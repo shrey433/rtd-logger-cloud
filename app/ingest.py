@@ -38,17 +38,22 @@ class Payload(BaseModel):
     device_id: str = Field(pattern=DEVICE_ID_RE.pattern)
     fw_version: str = Field(max_length=32)
     backlog: Optional[int] = Field(default=None, ge=0, le=10_000_000)  # rows still queued on the device
+    fw_build: Optional[int] = Field(default=None, ge=0, le=999_999_999)  # absent from firmware before build 7
+    hw: Optional[str] = Field(default=None, max_length=16)
     readings: List[Reading] = Field(min_length=1, max_length=50)
 
 
 class Telemetry(Reading):
     """MQTT message: one reading; the device id comes from the topic (rtd/<device_id>/telemetry)."""
     fw_version: str = Field(max_length=32)
+    fw_build: Optional[int] = Field(default=None, ge=0, le=999_999_999)
+    hw: Optional[str] = Field(default=None, max_length=16)
     backlog: Optional[int] = Field(default=None, ge=0, le=10_000_000)
 
 
 def store_readings(device_id: str, fw_version: str, backlog: Optional[int],
-                   readings: List[Reading]) -> dict:
+                   readings: List[Reading], fw_build: Optional[int] = None,
+                   hw: Optional[str] = None) -> dict:
     now = int(time.time())
     rows = []
     rejected = 0
@@ -67,7 +72,7 @@ def store_readings(device_id: str, fw_version: str, backlog: Optional[int],
         rows.append((epoch, values))
         types = [by_ch[ch].type for ch in range(1, db.CHANNELS + 1)]
 
-    new_rows = db.insert_readings(device_id, fw_version, types, rows, backlog) if rows else []
+    new_rows = db.insert_readings(device_id, fw_version, types, rows, backlog, fw_build, hw) if rows else []
     for epoch, values in new_rows:
         hub.publish({"device_id": device_id, "ts": epoch, "values": values, "backlog": backlog,
                      "fw_version": fw_version, "server_time": int(time.time())})

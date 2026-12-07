@@ -110,6 +110,8 @@
     gap:12px;flex-wrap:wrap;font-family:var(--font-mono);font-size:11px;color:var(--muted)}
   .warn{color:var(--warn)}
   [hidden]{display:none!important}
+  .account{display:flex;gap:12px;align-items:center}
+  .account a,.account button{font:12px var(--font-mono);color:var(--ink);background:none;border:0;padding:0;text-decoration:underline;cursor:pointer}
 
   @media (max-width:820px){.tiles{grid-template-columns:repeat(2,1fr)}}
   @media (max-width:420px){.val b{font-size:26px}}
@@ -127,13 +129,13 @@
       <span id="updated"></span>
       <span class="chip" id="backlog" hidden></span>
       <span class="pill" id="pill" data-state="offline"><i></i><span id="pilltext">Connecting</span></span>
+      <span class="account"><a id="adminlink" href="/admin.html" hidden>Admin</a><button type="button" id="signout" hidden>Sign out</button></span>
     </div>
   </header>
 
   <div id="empty" class="empty" hidden>
-    <h2>Waiting for the first reading</h2>
-    <p>No logger has reported in yet. Point the firmware's <code>SERVER_URL</code> and <code>DEVICE_TOKEN</code> at this server, or send a test reading to see this page fill in:</p>
-    <pre>python tools/simulate.py --url <span id="origin"></span> --token YOUR_TOKEN --backfill-hours 6 --live</pre>
+    <h2>No readings yet</h2>
+    <p>No logger on your account has reported in. Power the logger on and connect it to Wi-Fi; this page fills in by itself.</p>
   </div>
 
   <main id="main" hidden>
@@ -242,7 +244,14 @@
     Array.prototype.forEach.call(rangesEl.children, function(b){ b.setAttribute("aria-pressed", String(+b.dataset.s === state.range)); });
   }
   paintRanges();
-  $("#origin").textContent = location.origin;
+  function post(url){ return fetch(url, {method: "POST", headers: {"X-RTD": "1"}}); }
+  getJSON("/api/me").then(function(me){
+    $("#adminlink").hidden = me.role !== "admin";
+    $("#signout").hidden = !me.signed_in;
+  }).catch(function(){});
+  $("#signout").addEventListener("click", function(){ post("/api/logout").then(function(){ location.href = "/"; }); });
+  var asked = new URLSearchParams(location.search).get("device");  // "Open charts" on the admin page
+  if (asked) { state.device = asked; store.set("device", asked); history.replaceState(null, "", "/"); }
 
   function toggleSeries(e){
     var i = +e.currentTarget.dataset.ch;
@@ -456,7 +465,8 @@
       var sel = $("#device");
       syncClock(res.server_time);
       if (!res.devices.length) { $("#empty").hidden = false; $("#main").hidden = true; paintOffline(); return false; }
-      sel.innerHTML = res.devices.map(function(d){ return '<option value="'+d.device_id+'">'+d.device_id+'</option>'; }).join("");
+      sel.textContent = "";
+      res.devices.forEach(function(d){ sel.add(new Option(d.label ? d.label + " (" + d.device_id + ")" : d.device_id, d.device_id)); });
       if (!res.devices.some(function(d){ return d.device_id === state.device; })) state.device = res.devices[0].device_id;
       sel.value = state.device;
       $("#empty").hidden = true; $("#main").hidden = false;

@@ -1,0 +1,422 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RTD Logger admin</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<style>
+  :root{--bg:#eef0ea;--surface:#fff;--surface-2:#e4e7de;--ink:#1b211d;--muted:#5c6660;--line:#ccd1c4;--line-strong:#9aa397;
+    --accent2:#2f6f6b;--good:#2f7d4f;--warn:#9a6a14;--bad:#b4372a;
+    --body:'IBM Plex Sans',-apple-system,'Segoe UI',sans-serif;--mono:'IBM Plex Mono',SFMono-Regular,Consolas,monospace}
+  @media (prefers-color-scheme: dark){:root{--bg:#12181a;--surface:#182022;--surface-2:#1e2729;--ink:#e7ece7;--muted:#93a19a;
+    --line:#2b3436;--line-strong:#3c4749;--accent2:#58b3ac;--good:#6fc98e;--warn:#e0b04f;--bad:#ef7a62}}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--body);padding:0 20px 64px;font-size:14px}
+  .wrap{max-width:1120px;margin:0 auto}
+  :focus-visible{outline:2px solid var(--accent2);outline-offset:2px}
+  header{display:flex;justify-content:space-between;align-items:flex-end;gap:16px;flex-wrap:wrap;padding:32px 0 18px;border-bottom:3px solid var(--ink)}
+  .eyebrow{font:11.5px var(--mono);letter-spacing:.09em;text-transform:uppercase;color:var(--muted);margin:0 0 8px}
+  h1{margin:0;font-size:clamp(24px,3.4vw,34px)}
+  h2{font-size:15px;margin:0 0 10px}
+  nav.top{display:flex;gap:14px;align-items:center;font:12px var(--mono);color:var(--muted)}
+  nav.top a{color:var(--ink)}
+  .seg{display:inline-flex;flex-wrap:wrap;border:1px solid var(--line-strong);background:var(--surface);margin:22px 0 16px}
+  .seg button{font:500 12.5px var(--mono);color:var(--muted);background:transparent;border:0;border-right:1px solid var(--line);padding:9px 16px;cursor:pointer}
+  .seg button:last-child{border-right:0}
+  .seg button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+  .card{background:var(--surface);border:1px solid var(--line);padding:16px 18px;margin:0 0 16px}
+  .tiles{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin:0 0 16px}
+  .tile{background:var(--surface);border:1px solid var(--line);padding:12px 15px}
+  .tile b{display:block;font:600 28px var(--mono)}
+  .tile span{font:11.5px var(--mono);color:var(--muted)}
+  .tablewrap{overflow-x:auto}
+  table{border-collapse:collapse;width:100%;font-size:13px}
+  th{font:500 10.5px var(--mono);letter-spacing:.07em;text-transform:uppercase;color:var(--muted);text-align:left;padding:7px 10px;border-bottom:1px solid var(--line-strong);white-space:nowrap}
+  td{padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+  tbody tr:last-child td{border-bottom:0}
+  td a{color:var(--accent2)}
+  .mono{font-family:var(--mono);font-size:12px;font-variant-numeric:tabular-nums}
+  .muted{color:var(--muted)}
+  .chs{display:grid;grid-template-columns:repeat(4,auto);gap:2px 12px;font:12px var(--mono);white-space:nowrap}
+  .chs i{font-style:normal;color:var(--muted)}
+  .bad{color:var(--bad)} .warn{color:var(--warn)} .good{color:var(--good)}
+  .dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px;background:var(--muted)}
+  .dot.online{background:var(--good)} .dot.stale{background:var(--warn)} .dot.offline{background:var(--bad)}
+  input,select{font:13px var(--body);color:var(--ink);background:var(--bg);border:1px solid var(--line-strong);padding:7px 9px;max-width:100%}
+  button.btn,a.btn{font:500 12px var(--mono);color:var(--ink);background:var(--surface);border:1px solid var(--line-strong);padding:7px 12px;cursor:pointer;text-decoration:none;display:inline-block}
+  button.btn:hover,a.btn:hover{border-color:var(--ink)}
+  button.btn.primary{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+  button.btn.danger{color:var(--bad)}
+  button:disabled{opacity:.5;cursor:default}
+  .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+  .stack{display:flex;flex-direction:column;gap:6px;align-items:flex-start}
+  .checks{display:flex;flex-direction:column;gap:6px;margin:12px 0}
+  .checks label{display:flex;gap:8px;align-items:center}
+  #toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);max-width:90vw;padding:11px 16px;background:var(--ink);color:var(--bg);font-size:13px;z-index:5}
+  #toast.error{background:var(--bad);color:#fff}
+  [hidden]{display:none!important}
+  @media (max-width:720px){.tiles{grid-template-columns:repeat(2,1fr)}.chs{grid-template-columns:repeat(2,auto)}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div><p class="eyebrow">8-channel RTD logger</p><h1>Admin</h1></div>
+    <nav class="top"><a href="/">Charts</a><span id="who"></span><button class="btn" id="signout">Sign out</button></nav>
+  </header>
+
+  <div class="seg" role="group" aria-label="Section" id="tabs">
+    <button type="button" data-tab="fleet">Devices</button>
+    <button type="button" data-tab="people">Customers &amp; users</button>
+    <button type="button" data-tab="firmware">Firmware</button>
+    <button type="button" data-tab="account">My password</button>
+  </div>
+
+  <section id="fleet">
+    <div class="tiles" id="summary"></div>
+    <div class="card"><div class="tablewrap"><table>
+      <thead><tr><th>Logger</th><th>Status</th><th>Latest readings (&deg;C)</th><th>Firmware</th><th>Customer &amp; name</th></tr></thead>
+      <tbody id="devices"></tbody>
+    </table></div></div>
+    <div class="card">
+      <h2>Register a logger before it first reports</h2>
+      <form class="row" id="register">
+        <input id="reg-id" placeholder="rtd-logger-04" pattern="[A-Za-z0-9_\-]{1,64}" required aria-label="Device name">
+        <select id="reg-customer" aria-label="Customer"></select>
+        <button class="btn">Register</button>
+      </form>
+    </div>
+  </section>
+
+  <section id="people" hidden>
+    <div class="card">
+      <h2>Customers</h2>
+      <p class="muted">A customer is a company or site. Its users see only the loggers assigned to it.</p>
+      <div class="tablewrap"><table><thead><tr><th>Name</th><th>Loggers</th><th>Users</th><th></th></tr></thead><tbody id="customers"></tbody></table></div>
+      <form class="row" id="add-customer" style="margin-top:12px">
+        <input id="cust-name" placeholder="Customer name" required minlength="2" maxlength="80" aria-label="Customer name">
+        <button class="btn">Add customer</button>
+      </form>
+    </div>
+    <div class="card">
+      <h2>Users</h2>
+      <div class="tablewrap"><table><thead><tr><th>User name</th><th>Sees</th><th>State</th><th></th></tr></thead><tbody id="users"></tbody></table></div>
+      <form class="row" id="add-user" style="margin-top:12px">
+        <input id="user-name" placeholder="User name or email" required minlength="3" maxlength="64" autocomplete="off" aria-label="User name">
+        <input id="user-pw" type="password" placeholder="Password (8 or more)" required minlength="8" autocomplete="new-password" aria-label="Password">
+        <select id="user-customer" aria-label="Access"></select>
+        <button class="btn">Add user</button>
+      </form>
+    </div>
+  </section>
+
+  <section id="firmware" hidden>
+    <div class="card">
+      <h2>1. Upload a release</h2>
+      <p class="muted">On your PC, raise <span class="mono">FW_BUILD</span>, then run <span class="mono">python tools/ota_release.py build</span> in the firmware folder and choose the <span class="mono">.rtdfw</span> file it makes. Only files signed with your key are accepted.</p>
+      <div class="row"><input type="file" id="file" accept=".rtdfw" aria-label="Release file"><button class="btn" id="upload">Upload</button></div>
+    </div>
+    <div class="card">
+      <h2>2. Send it to loggers</h2>
+      <div class="row"><select id="release" aria-label="Release"></select></div>
+      <div class="checks" id="targets"></div>
+      <button class="btn primary" id="send">Send to selected loggers</button>
+      <p class="muted">A logger installs it within 6 hours (or at its next restart), and goes back to the old version if the new one cannot reach the cloud within 10 minutes. Try one logger first.</p>
+    </div>
+    <div class="card">
+      <h2>Update status</h2>
+      <div class="tablewrap"><table><thead><tr><th>Logger</th><th>Running</th><th>Offered</th><th>State</th><th></th></tr></thead><tbody id="offers"></tbody></table></div>
+    </div>
+  </section>
+
+  <section id="account" hidden>
+    <div class="card">
+      <h2>Change my password</h2>
+      <form class="stack" id="password">
+        <input id="pw-current" type="password" placeholder="Current password" required autocomplete="current-password" aria-label="Current password">
+        <input id="pw-new" type="password" placeholder="New password (8 or more)" required minlength="8" autocomplete="new-password" aria-label="New password">
+        <button class="btn">Change password</button>
+      </form>
+    </div>
+  </section>
+</div>
+<div id="toast" role="status" hidden></div>
+
+<script>
+(function(){
+  "use strict";
+  var $ = function(s){ return document.querySelector(s); };
+  var state = {fleet: {devices: [], customers: [], server_time: 0}, users: [], releases: [], tab: "fleet", skew: 0};
+
+  /* Text always goes in as text nodes, so a name typed by someone can never run as code. */
+  function el(tag, props){
+    var n = document.createElement(tag), i;
+    for (var k in props || {}) {
+      if (k === "on") for (var e in props.on) n.addEventListener(e, props.on[e]);
+      else n[k] = props[k];
+    }
+    for (i = 2; i < arguments.length; i++) {
+      var c = arguments[i];
+      if (c === null || c === undefined || c === false) continue;
+      n.appendChild(typeof c === "object" ? c : document.createTextNode(String(c)));
+    }
+    return n;
+  }
+  function fill(node, children){ node.textContent = ""; children.forEach(function(c){ node.appendChild(c); }); }
+  var toastTimer;
+  function toast(text, bad){
+    var t = $("#toast"); t.textContent = text; t.className = bad ? "error" : ""; t.hidden = false;
+    clearTimeout(toastTimer); toastTimer = setTimeout(function(){ t.hidden = true; }, bad ? 8000 : 4000);
+  }
+  function api(method, url, body, raw){
+    var opt = {method: method, headers: {"X-RTD": "1"}, cache: "no-store"};
+    if (body !== undefined) {
+      opt.headers["Content-Type"] = raw ? "application/octet-stream" : "application/json";
+      opt.body = raw ? body : JSON.stringify(body);
+    }
+    return fetch(url, opt).then(function(r){
+      if (r.status === 401) { location.reload(); return new Promise(function(){}); }
+      return r.json().then(function(b){
+        if (!r.ok) throw new Error(typeof b.detail === "string" ? b.detail : "check what you entered");
+        return b;
+      });
+    });
+  }
+  function fail(e){ toast(e.message || "something went wrong", true); }
+
+  function ago(s){
+    if (s < 90) return Math.max(0, Math.round(s)) + " s ago";
+    if (s < 5400) return Math.round(s/60) + " min ago";
+    if (s < 172800) return Math.round(s/3600) + " h ago";
+    return Math.round(s/86400) + " d ago";
+  }
+  function health(d){
+    if (!d.last_seen) return {key: "none", label: "Never reported", age: null};
+    var age = Date.now()/1000 + state.skew - d.last_seen;
+    if (age > 300) return {key: "offline", label: "Offline", age: age};
+    if (age > 35) return {key: "stale", label: "Delayed", age: age};
+    return {key: "online", label: "Online", age: age};
+  }
+  function working(d){
+    return d.latest ? d.latest.values.filter(function(v){ return v !== null && v !== 0; }).length : 0;
+  }
+  function firmwareName(d){
+    return d.fw_version ? d.fw_version + (d.fw_build ? " (build " + d.fw_build + ")" : "") : "—";
+  }
+  function customerOptions(select, selected, none){
+    fill(select, [el("option", {value: ""}, none)].concat(state.fleet.customers.map(function(c){
+      return el("option", {value: String(c.id)}, c.name);
+    })));
+    select.value = selected === null || selected === undefined ? "" : String(selected);
+  }
+
+  /* ---------- devices ---------- */
+  function paintFleet(){
+    var list = state.fleet.devices, states = list.map(health);
+    var count = function(k){ return states.filter(function(s){ return s.key === k; }).length; };
+    fill($("#summary"), [["Loggers", list.length], ["Online", count("online")], ["Offline", count("offline") + count("stale")],
+      ["Unassigned", list.filter(function(d){ return !d.customer_id; }).length]].map(function(t){
+      return el("div", {className: "tile"}, el("b", null, t[1]), el("span", null, t[0]));
+    }));
+    if (!list.length) {
+      fill($("#devices"), [el("tr", null, el("td", {colSpan: 5, className: "muted"}, "No loggers yet. They appear here when they first report."))]);
+      return;
+    }
+    fill($("#devices"), list.map(function(d, i){
+      var h = states[i];
+      var readings = d.latest ? el("div", {className: "chs"}) : el("span", {className: "muted"}, "—");
+      if (d.latest) d.latest.values.forEach(function(v, k){
+        readings.appendChild(el("span", {className: v === null ? "bad" : ""}, el("i", null, (k+1) + " "), v === null ? "fault" : v.toFixed(1)));
+      });
+      var customer = el("select", {ariaLabel: "Customer of " + d.device_id});
+      customerOptions(customer, d.customer_id, "Unassigned");
+      var label = el("input", {value: d.label || "", placeholder: "Name, e.g. Boiler room", maxLength: 60, ariaLabel: "Name of " + d.device_id});
+      var save = el("button", {className: "btn", type: "button", on: {click: function(){
+        api("PUT", "/api/admin/devices/" + encodeURIComponent(d.device_id),
+            {customer_id: customer.value ? +customer.value : null, label: label.value})
+          .then(function(){ toast("Saved " + d.device_id); label.blur(); return loadFleet(true); }).catch(fail);
+      }}}, "Save");
+      return el("tr", null,
+        el("td", null, el("div", {className: "stack"}, el("strong", null, d.device_id),
+          d.last_seen ? el("a", {href: "/?device=" + encodeURIComponent(d.device_id)}, "Open charts") : null)),
+        el("td", {className: "mono"}, el("div", null, el("span", {className: "dot " + h.key}), h.label),
+          h.age !== null ? el("div", {className: "muted"}, ago(h.age)) : null,
+          d.latest ? el("div", {className: working(d) ? "muted" : "warn"}, working(d) + " of 8 reading") : null,
+          d.backlog ? el("div", {className: "warn"}, d.backlog + " rows queued") : null),
+        el("td", null, readings),
+        el("td", {className: "mono"}, firmwareName(d), d.hw ? el("div", {className: "muted"}, d.hw) : null),
+        el("td", null, el("div", {className: "stack"}, customer, label, save)));
+    }));
+  }
+  function loadFleet(force){
+    return api("GET", "/api/admin/fleet").then(function(res){
+      state.fleet = res; state.skew = res.server_time - Date.now()/1000;
+      // do not redraw under someone who is typing or choosing
+      var busy = document.activeElement && /^(INPUT|SELECT)$/.test(document.activeElement.tagName) && $("#devices").contains(document.activeElement);
+      if (force || !busy) paintFleet();
+      var reg = $("#reg-customer");
+      if (document.activeElement !== reg) customerOptions(reg, reg.value || null, "Unassigned");
+    });
+  }
+
+  /* ---------- customers and users ---------- */
+  function paintPeople(me){
+    var cs = state.fleet.customers;
+    fill($("#customers"), cs.length ? cs.map(function(c){
+      return el("tr", null, el("td", null, c.name), el("td", {className: "mono"}, c.devices), el("td", {className: "mono"}, c.users),
+        el("td", null, el("button", {className: "btn danger", type: "button", on: {click: function(){
+          if (!confirm("Delete the customer \"" + c.name + "\" and its " + c.users + " login(s)?\nIts loggers and readings are kept, unassigned.")) return;
+          api("DELETE", "/api/admin/customers/" + c.id).then(loadPeople).catch(fail);
+        }}}, "Delete")));
+    }) : [el("tr", null, el("td", {colSpan: 4, className: "muted"}, "No customers yet."))]);
+    fill($("#users"), state.users.map(function(u){
+      var self = u.username === state.me;
+      return el("tr", null,
+        el("td", null, u.username, self ? el("span", {className: "muted"}, " (you)") : null),
+        el("td", null, u.role === "admin" ? "Everything (admin)" : (u.customer || "—")),
+        el("td", {className: u.disabled ? "bad" : "good"}, u.disabled ? "Disabled" : "Active"),
+        el("td", null, self ? null : el("div", {className: "row"},
+          el("button", {className: "btn", type: "button", on: {click: function(){
+            var pw = prompt("New password for " + u.username + " (8 characters or more)");
+            if (pw === null) return;
+            api("PATCH", "/api/admin/users/" + u.id, {password: pw}).then(function(){ toast("Password changed"); }).catch(fail);
+          }}}, "Set password"),
+          el("button", {className: "btn", type: "button", on: {click: function(){
+            api("PATCH", "/api/admin/users/" + u.id, {disabled: !u.disabled}).then(loadPeople).catch(fail);
+          }}}, u.disabled ? "Enable" : "Disable"),
+          el("button", {className: "btn danger", type: "button", on: {click: function(){
+            if (confirm("Delete the login \"" + u.username + "\"?")) api("DELETE", "/api/admin/users/" + u.id).then(loadPeople).catch(fail);
+          }}}, "Delete"))));
+    }));
+    var sel = $("#user-customer"), keep = sel.value;
+    fill(sel, cs.map(function(c){ return el("option", {value: String(c.id)}, c.name + " only"); })
+      .concat([el("option", {value: "admin"}, "Everything (admin)")]));
+    if (keep && sel.querySelector('option[value="' + keep + '"]')) sel.value = keep;
+  }
+  function loadPeople(){
+    return api("GET", "/api/admin/users").then(function(res){
+      state.users = res.users; state.fleet.customers = res.customers; paintPeople();
+    });
+  }
+
+  /* ---------- firmware ---------- */
+  function updateState(d){
+    if (!d.offer) return {text: "Nothing pending", cls: "muted"};
+    var done = d.fw_build ? d.fw_build >= d.offer.build : d.fw_version === d.offer.version;
+    if (done) return {text: "Installed", cls: "good"};
+    return {text: health(d).key === "online" ? "Waiting (installs at next check)" : "Waiting for the logger to come online", cls: "warn"};
+  }
+  function paintFirmware(){
+    var sel = $("#release"), keep = sel.value;
+    fill(sel, state.releases.length ? state.releases.map(function(r){
+      return el("option", {value: r.id}, "Build " + r.build + " · version " + r.version + " · " + r.hardware);
+    }) : [el("option", {value: ""}, "Nothing uploaded yet")]);
+    if (keep && state.releases.some(function(r){ return r.id === keep; })) sel.value = keep;
+    paintTargets();
+    fill($("#offers"), state.fleet.devices.map(function(d){
+      var s = updateState(d);
+      return el("tr", null, el("td", null, d.device_id), el("td", {className: "mono"}, firmwareName(d)),
+        el("td", {className: "mono"}, d.offer ? d.offer.version + " (build " + d.offer.build + ")" : "—"),
+        el("td", {className: s.cls}, s.text),
+        el("td", null, d.offer ? el("button", {className: "btn", type: "button", on: {click: function(){
+          api("DELETE", "/api/admin/offers/" + encodeURIComponent(d.device_id))
+            .then(function(){ return loadFirmware(); }).catch(fail);
+        }}}, "Withdraw") : null));
+    }));
+  }
+  function paintTargets(){
+    var release = state.releases.filter(function(r){ return r.id === $("#release").value; })[0];
+    var checked = {};
+    document.querySelectorAll("#targets input:checked").forEach(function(c){ checked[c.value] = true; });
+    fill($("#targets"), state.fleet.devices.map(function(d){
+      var why = !release ? "" : d.hw && d.hw !== release.hardware ? "different hardware" :
+        d.fw_build && d.fw_build >= release.build ? "already on build " + d.fw_build : "";
+      var box = el("input", {type: "checkbox", value: d.device_id, disabled: !release || !!why});
+      box.checked = !box.disabled && !!checked[d.device_id];
+      return el("label", null, box, el("span", null, d.device_id + (d.label ? " · " + d.label : "")),
+        el("span", {className: "muted mono"}, (d.customer || "unassigned") + " · " + (why || firmwareName(d))));
+    }));
+  }
+  function loadFirmware(){
+    return Promise.all([api("GET", "/api/admin/releases"), api("GET", "/api/admin/fleet")]).then(function(res){
+      state.releases = res[0].releases; state.fleet = res[1]; state.skew = res[1].server_time - Date.now()/1000;
+      paintFirmware();
+    });
+  }
+  $("#release").addEventListener("change", paintTargets);
+  $("#upload").addEventListener("click", function(){
+    var file = $("#file").files[0];
+    if (!file) { toast("Choose a .rtdfw file first", true); return; }
+    var button = this; button.disabled = true;
+    api("POST", "/api/admin/releases", file, true).then(function(r){
+      toast("Uploaded build " + r.build + " (version " + r.version + ")");
+      $("#file").value = "";
+      return loadFirmware().then(function(){ $("#release").value = r.id; paintTargets(); });
+    }).catch(fail).then(function(){ button.disabled = false; });
+  });
+  $("#send").addEventListener("click", function(){
+    var devices = Array.prototype.map.call(document.querySelectorAll("#targets input:checked"), function(c){ return c.value; });
+    var id = $("#release").value;
+    if (!id || !devices.length) { toast("Choose a release and at least one logger", true); return; }
+    if (!confirm("Send this firmware to " + devices.length + " logger(s)?\n" + devices.join(", "))) return;
+    api("POST", "/api/admin/releases/" + id + "/offer", {devices: devices})
+      .then(function(){ toast("Sent. Watch the status table."); return loadFirmware(); }).catch(fail);
+  });
+
+  /* ---------- forms ---------- */
+  $("#register").addEventListener("submit", function(e){
+    e.preventDefault();
+    var id = $("#reg-id").value.trim(), c = $("#reg-customer").value;
+    if (state.fleet.devices.some(function(d){ return d.device_id === id; })) { toast("That logger is already listed", true); return; }
+    api("PUT", "/api/admin/devices/" + encodeURIComponent(id), {customer_id: c ? +c : null, label: ""})
+      .then(function(){ $("#reg-id").value = ""; toast("Registered " + id); return loadFleet(true); }).catch(fail);
+  });
+  $("#add-customer").addEventListener("submit", function(e){
+    e.preventDefault();
+    api("POST", "/api/admin/customers", {name: $("#cust-name").value})
+      .then(function(){ $("#cust-name").value = ""; return loadPeople(); }).catch(fail);
+  });
+  $("#add-user").addEventListener("submit", function(e){
+    e.preventDefault();
+    var who = $("#user-customer").value;
+    api("POST", "/api/admin/users", {username: $("#user-name").value.trim(), password: $("#user-pw").value,
+      role: who === "admin" ? "admin" : "customer", customer_id: who === "admin" ? null : +who})
+      .then(function(){ $("#user-name").value = ""; $("#user-pw").value = ""; toast("User added"); return loadPeople(); }).catch(fail);
+  });
+  $("#password").addEventListener("submit", function(e){
+    e.preventDefault();
+    api("POST", "/api/password", {current: $("#pw-current").value, new: $("#pw-new").value})
+      .then(function(){ e.target.reset(); toast("Password changed"); }).catch(fail);
+  });
+  $("#signout").addEventListener("click", function(){
+    api("POST", "/api/logout").then(function(){ location.href = "/"; }).catch(fail);
+  });
+
+  /* ---------- tabs ---------- */
+  function show(tab){
+    state.tab = tab;
+    ["fleet", "people", "firmware", "account"].forEach(function(t){ $("#" + t).hidden = t !== tab; });
+    document.querySelectorAll("#tabs button").forEach(function(b){ b.setAttribute("aria-pressed", String(b.dataset.tab === tab)); });
+    history.replaceState(null, "", "#" + tab);
+    var load = tab === "fleet" ? loadFleet(true) : tab === "people" ? loadPeople() : tab === "firmware" ? loadFirmware() : Promise.resolve();
+    load.catch(fail);
+  }
+  document.querySelectorAll("#tabs button").forEach(function(b){ b.addEventListener("click", function(){ show(b.dataset.tab); }); });
+
+  api("GET", "/api/me").then(function(me){
+    state.me = me.signed_in ? me.username : "";
+    $("#who").textContent = me.username;
+    $("#signout").hidden = !me.signed_in;
+    var wanted = location.hash.slice(1);
+    show(["fleet", "people", "firmware", "account"].indexOf(wanted) >= 0 ? wanted : "fleet");
+  }).catch(fail);
+  setInterval(function(){
+    if (document.hidden) return;
+    if (state.tab === "fleet") loadFleet(false).catch(function(){});
+    if (state.tab === "firmware" && !document.querySelector("#targets input:checked")) loadFirmware().catch(function(){});
+  }, 10000);
+})();
+</script>
+</body>
+</html>

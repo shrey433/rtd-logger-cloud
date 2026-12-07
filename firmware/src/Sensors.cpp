@@ -4,6 +4,7 @@
 #include <SPI.h>
 #include <math.h>
 
+#include "Identity.h"
 #include "config.h"
 
 static_assert(sizeof(PIN_CS) / sizeof(PIN_CS[0]) == kChannels, "one chip-select per channel");
@@ -31,8 +32,8 @@ bool wasMissing[kChannels];  // lets us log a change once, not every cycle
 bool wasDead[kChannels];
 bool wasStuck[kChannels];
 
-float nominal(int ch) { return CH_IS_PT1000[ch] ? R_NOMINAL_PT1000 : R_NOMINAL_PT100; }
-float reference(int ch) { return CH_IS_PT1000[ch] ? R_REF_PT1000 : R_REF_PT100; }
+float nominal(int ch) { return Identity::isPt1000(ch) ? R_NOMINAL_PT1000 : R_NOMINAL_PT100; }
+float reference(int ch) { return Identity::isPt1000(ch) ? R_REF_PT1000 : R_REF_PT100; }
 
 void regRead(int ch, uint8_t reg, uint8_t* out, int n) {
   bus.beginTransaction(SPISettings(1000000, MSBFIRST, SPI_MODE1));
@@ -75,7 +76,7 @@ struct Probe {
 // is read while the bias is still on and only then is the bias switched off. Reading it after the
 // switch-off (as the library's readRTD() + readFault() do) catches a false over/under-voltage flag.
 bool convert(int ch, uint16_t* raw, uint8_t* fault) {
-  const uint8_t base = (CH_THREE_WIRE[ch] ? kCfgThreeWire : 0) | (MAINS_HZ == 50 ? kCfgFilter50Hz : 0);
+  const uint8_t base = (Identity::threeWire(ch) ? kCfgThreeWire : 0) | (MAINS_HZ == 50 ? kCfgFilter50Hz : 0);
   regWrite(ch, 0x00, kCfgBias | base);
   delay(kBiasSettleMs);
   regWrite(ch, 0x00, kCfgBias | kCfgOneShot | base);
@@ -131,7 +132,7 @@ void begin() {
     delay(2);
     regWrite(ch, 0x00, kCfgFaultClear);
     chip[ch] = new Adafruit_MAX31865(PIN_CS[ch], &bus);
-    chip[ch]->begin(CH_THREE_WIRE[ch] ? MAX31865_3WIRE : MAX31865_2WIRE);
+    chip[ch]->begin(Identity::threeWire(ch) ? MAX31865_3WIRE : MAX31865_2WIRE);
     chip[ch]->enable50Hz(MAINS_HZ == 50);
     chip[ch]->clearFault();
   }
@@ -186,7 +187,7 @@ void selfTest() {
                           : p.fault   ? "FAULT -> null"
                                       : "ok";
     Serial.printf("  ch%d %-6s %s cfg=0x%02X raw=%5u fault=0x%02X R=%8.2f ohm  T=%8.2f C  %s\n", ch + 1,
-                  CH_IS_PT1000[ch] ? "PT1000" : "PT100", CH_THREE_WIRE[ch] ? "3w" : "2w", p.cfgBefore, p.raw, p.fault,
+                  Identity::isPt1000(ch) ? "PT1000" : "PT100", Identity::threeWire(ch) ? "3w" : "2w", p.cfgBefore, p.raw, p.fault,
                   r, p.temp, verdict);
   }
 }

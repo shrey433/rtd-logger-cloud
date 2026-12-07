@@ -86,3 +86,24 @@ An MQTT message on `rtd/<device_id>/telemetry` (QoS 1), one reading per message.
 - The broker's PUBACK is what the firmware treats as delivered. Re-sent rows are de-duplicated by device and timestamp.
 
 The HTTPS `POST /ingest` endpoint takes the same readings wrapped as `{"device_id", "fw_version", "backlog", "readings": [ ... up to 50 ... ]}` with `Authorization: Bearer <RTD_API_TOKEN>`, and answers `{"accepted", "duplicates", "rejected"}`.
+
+## Accounts and the admin page
+
+Sign in at the dashboard address. On first start the admin account is created from `RTD_DASHBOARD_USER` /
+`RTD_DASHBOARD_PASSWORD`; after that, passwords are changed in the page, and those two settings are ignored.
+
+* **Customer**: a company or site. Its users see only the loggers assigned to it (charts, exports, live updates).
+* **Admin**: sees every logger at `/admin.html`, manages customers, users and names, and releases firmware.
+
+To add a client: Admin > Customers & users > add the customer, add a user for it, then assign its loggers on the
+Devices tab. A logger can be registered by name before it first reports.
+
+### Releasing firmware from the page
+
+1. Raise `FW_BUILD` and `FW_VERSION` in `firmware/include/config.h`.
+2. `python tools/ota_release.py build` (in `firmware/`) writes a signed `releases/*.rtdfw` file.
+3. Admin > Firmware: upload it, tick the loggers, send. Try one logger first.
+
+The signing key stays on the developer PC. The server holds only the public half (`app/release_key.pub`), so a
+stolen dashboard login cannot create firmware a logger would accept. If you ever make a new signing key, update
+that file too.

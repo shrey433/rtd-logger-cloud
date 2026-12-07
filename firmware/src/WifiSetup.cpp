@@ -7,6 +7,7 @@
 #include <WiFi.h>
 
 
+#include "Identity.h"
 #include "config.h"
 
 namespace {
@@ -257,7 +258,7 @@ void handleConnect() {
 void handleStatus() {
   const char* state = tryState == Try::Connecting ? "connecting" : tryState == Try::Ok ? "ok" : tryState == Try::Failed ? "failed" : "idle";
   String out = String("{\"state\":\"") + state + "\",\"stage\":\"" + (gAssoc ? "address" : "join") + "\",\"error\":\"" +
-               jsonEscape(tryError) + "\",\"dashboard\":\"" + (tryState == Try::Ok ? jsonEscape(DASHBOARD_URL) : String("")) + "\"}";
+               jsonEscape(tryError) + "\",\"dashboard\":\"" + (tryState == Try::Ok ? jsonEscape(Identity::dashboardUrl()) : String("")) + "\"}";
   sendJson(out);
 }
 

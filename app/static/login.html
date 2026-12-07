@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sign in · RTD Logger</title>
+<style>
+  :root{--bg:#eef0ea;--surface:#fff;--ink:#1b211d;--muted:#5c6660;--line:#ccd1c4;--bad:#b4372a;--accent:#2f6f6b}
+  @media (prefers-color-scheme: dark){:root{--bg:#12181a;--surface:#182022;--ink:#e7ece7;--muted:#93a19a;--line:#2b3436;--bad:#ef7a62;--accent:#58b3ac}}
+  *{box-sizing:border-box}
+  body{margin:0;min-height:100vh;display:grid;place-items:center;background:var(--bg);color:var(--ink);
+    font-family:-apple-system,'Segoe UI',sans-serif;padding:16px}
+  form{width:100%;max-width:340px;background:var(--surface);border:1px solid var(--line);border-top:3px solid var(--ink);padding:26px 24px}
+  p.eyebrow{margin:0 0 6px;font:11.5px Consolas,monospace;letter-spacing:.09em;text-transform:uppercase;color:var(--muted)}
+  h1{margin:0 0 18px;font-size:24px}
+  label{display:block;font-size:13px;margin:0 0 14px;color:var(--muted)}
+  input{display:block;width:100%;margin-top:5px;padding:10px 11px;font:16px inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line)}
+  input:focus,button:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+  button{width:100%;padding:11px;font:600 14px inherit;background:var(--ink);color:var(--bg);border:0;cursor:pointer}
+  #error{min-height:18px;margin:12px 0 0;color:var(--bad);font-size:13px}
+</style>
+</head>
+<body>
+<form id="form">
+  <p class="eyebrow">8-channel RTD logger</p>
+  <h1>Sign in</h1>
+  <label>User name<input id="user" autocomplete="username" autocapitalize="none" required autofocus></label>
+  <label>Password<input id="password" type="password" autocomplete="current-password" required></label>
+  <button>Sign in</button>
+  <div id="error" role="alert"></div>
+</form>
+<script>
+document.getElementById("form").addEventListener("submit", function(e){
+  e.preventDefault();
+  var error = document.getElementById("error"); error.textContent = "";
+  fetch("/api/login", {method:"POST", headers:{"Content-Type":"application/json","X-RTD":"1"},
+    body: JSON.stringify({username: document.getElementById("user").value, password: document.getElementById("password").value})})
+  .then(function(r){ return r.json().then(function(b){
+    if (!r.ok) { error.textContent = typeof b.detail === "string" ? b.detail : "could not sign in"; return; }
+    location.replace(location.pathname === "/login.html" ? (b.role === "admin" ? "/admin.html" : "/") : location.href);
+  }); })
+  .catch(function(){ error.textContent = "server unreachable"; });
+});
+</script>
+</body>
+</html>

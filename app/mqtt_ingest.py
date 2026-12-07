@@ -29,7 +29,7 @@ def handle(topic: str, payload: bytes) -> str:
     except ValidationError as e:
         log.warning("bad telemetry from %s: %s", device_id, e.errors()[:1])
         return "bad"
-    result = store_readings(device_id, msg.fw_version, msg.backlog, [msg])
+    result = store_readings(device_id, msg.fw_version, msg.backlog, [msg], msg.fw_build, msg.hw)
     if result["accepted"]:
         return "stored"
     return "duplicate" if result["duplicates"] else "rejected"

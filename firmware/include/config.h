@@ -2,8 +2,12 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define FW_VERSION "0.1.0"
-#define DEVICE_ID  "rtd-logger-01"  // unique per unit; shows up as the device name on the dashboard
+// One firmware image serves every logger. Name, probe layout, server addresses and certificate are stored on
+// the board (see Identity.h). FW_BUILD decides updates: a release is installed only if its number is higher.
+#define FW_VERSION "0.2.2"
+#ifndef FW_BUILD
+#define FW_BUILD 7
+#endif
 
 // ---- Wiring (spec section 05) -------------------------------------------------------------
 constexpr int PIN_SCK  = 12;  // FSPI IOMUX pins
@@ -14,15 +18,10 @@ constexpr int PIN_SCL  = 9;
 constexpr int PIN_CS[8] = {4, 5, 6, 7, 15, 16, 17, 18};  // CS1..CS8 -> channels 1..8
 
 // ---- RTDs ---------------------------------------------------------------------------------
-// Channels 1-7 are PT100, channel 8 is PT1000. R_REF must be the value actually fitted on each
-// module: Adafruit-style boards use 430 ohm (PT100) and 4300 ohm (PT1000). The spec's bare-IC
-// design uses 4020 ohm for PT1000, so change this if you move to a custom board.
-constexpr bool  CH_IS_PT1000[8] = {false, false, false, false, false, false, false, true};
-// How the probe on each channel is wired: true for a 3-wire probe, false for a 2-wire (or 4-wire) probe.
-// This must match the probe. A 2-wire probe measured in 3-wire mode reads far too high (ch3 showed 662 C
-// instead of 29 C). For a 2-wire probe, set the entry to false and tie the module's F+ to RTD+ and F- to RTD-.
-// All eight probes are 3-wire now.
-constexpr bool  CH_THREE_WIRE[8] = {true, true, true, true, true, true, true, true};
+// Which channels are PT1000, and which probes are 2-wire, is part of each logger's stored identity. R_REF must
+// be the value actually fitted on each module: Adafruit-style boards use 430 ohm (PT100) and 4300 ohm (PT1000).
+// The spec's bare-IC design uses 4020 ohm for PT1000, so change this if you move to a custom board.
+// For a 2-wire probe tie the module's F+ to RTD+ and F- to RTD-; measured as 3-wire it reads far too high.
 constexpr float R_NOMINAL_PT100  = 100.0f;
 constexpr float R_NOMINAL_PT1000 = 1000.0f;
 constexpr float R_REF_PT100      = 430.0f;
@@ -30,7 +29,7 @@ constexpr float R_REF_PT1000     = 4300.0f;
 constexpr int   MAINS_HZ         = 50;  // 50 or 60: sets the MAX31865 notch filter
 
 // ---- MQTT (AWS IoT Core) --------------------------------------------------------------------
-// The client id and topic come from DEVICE_ID, which must match the IoT thing name: the policy only
+// The client id and topic come from the logger's name, which must match its IoT thing name: the policy only
 // lets a device connect as itself and publish to rtd/<its name>/telemetry.
 constexpr int MQTT_PORT = 8883;
 
@@ -45,11 +44,16 @@ constexpr uint32_t WIFI_RESET_HOLD_MS = 5000;
 // Password of the "RTD-Logger-XXXX" setup network. A WPA2 password must be at least 8 characters, so "Logger" alone
 // is not accepted by the radio. Anyone who knows it can change this device's Wi-Fi, so treat it like a key.
 #define WIFI_SETUP_PASSWORD "Logger01"
-// Shown on the setup page once the device is online. The dashboard itself still asks for its own login.
-#define DASHBOARD_URL "https://15-252-251-176.sslip.io"
 constexpr const char* NTP_SERVER_1 = "pool.ntp.org";
 constexpr const char* NTP_SERVER_2 = "time.google.com";
 constexpr uint32_t MIN_VALID_EPOCH = 1704067200UL;  // 2024-01-01; anything older means "clock not set"
+
+// ---- Over-the-air updates ---------------------------------------------------------------------
+constexpr uint32_t OTA_FIRST_CHECK_MS    = 30UL * 1000UL;                // after Wi-Fi and the clock are ready
+constexpr uint32_t OTA_CHECK_INTERVAL_MS = 6UL * 60UL * 60UL * 1000UL;
+#ifndef OTA_TRIAL_MS
+#define OTA_TRIAL_MS (10UL * 60UL * 1000UL)  // a new version must get a reading accepted within this time
+#endif
 
 // ---- Offline backlog ----------------------------------------------------------------------
 // 40 bytes per row, so 40000 rows is 1.6 MB of the 2 MB PSRAM: roughly 111 hours at 10 s.
