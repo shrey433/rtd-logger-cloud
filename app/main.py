@@ -118,7 +118,11 @@ def me(request: Request) -> dict:
 @app.post("/api/password")
 def change_password(body: PasswordChange, request: Request) -> dict:
     user = request.state.user
-    if not user.id or auth.verify(user.username, body.current, _address(request)) is None:
+    try:
+        ok = bool(user.id) and auth.verify(user.username, body.current, _address(request)) is not None
+    except auth.LockedOut:
+        raise HTTPException(429, "too many wrong passwords, wait a few minutes")
+    if not ok:
         raise HTTPException(400, "the current password is wrong")
     with db.connect() as conn:
         conn.execute("UPDATE users SET password=? WHERE id=?", (auth.hash_password(body.new), user.id))

@@ -112,6 +112,16 @@
   [hidden]{display:none!important}
   .account{display:flex;gap:12px;align-items:center}
   .account a,.account button{font:12px var(--font-mono);color:var(--ink);background:none;border:0;padding:0;text-decoration:underline;cursor:pointer}
+  dialog{width:min(340px,calc(100vw - 32px));background:var(--surface);color:var(--ink);border:1px solid var(--line-strong);border-top:3px solid var(--ink);padding:20px 22px}
+  dialog::backdrop{background:rgba(0,0,0,.45)}
+  dialog h2{font-size:18px;margin-bottom:14px}
+  dialog label{display:block;font-size:13px;color:var(--muted);margin-bottom:12px}
+  dialog input{display:block;width:100%;margin-top:5px;padding:9px 10px;font:16px var(--font-body);color:var(--ink);background:var(--bg);border:1px solid var(--line-strong)}
+  dialog .actions{display:flex;gap:10px;justify-content:flex-end}
+  dialog button{font:500 12.5px var(--font-mono);padding:8px 14px;border:1px solid var(--line-strong);background:var(--surface);color:var(--ink);cursor:pointer}
+  dialog button[type=submit]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+  #pwmsg{min-height:18px;margin:0 0 10px;font-size:13px;color:var(--bad)}
+  #pwmsg.ok{color:var(--good)}
 
   @media (max-width:820px){.tiles{grid-template-columns:repeat(2,1fr)}}
   @media (max-width:420px){.val b{font-size:26px}}
@@ -129,7 +139,7 @@
       <span id="updated"></span>
       <span class="chip" id="backlog" hidden></span>
       <span class="pill" id="pill" data-state="offline"><i></i><span id="pilltext">Connecting</span></span>
-      <span class="account"><a id="adminlink" href="/admin.html" hidden>Admin</a><button type="button" id="signout" hidden>Sign out</button></span>
+      <span class="account"><a id="adminlink" href="/admin.html" hidden>Admin</a><button type="button" id="changepw" hidden>Change password</button><button type="button" id="signout" hidden>Sign out</button></span>
     </div>
   </header>
 
@@ -173,6 +183,17 @@
 
   <footer><span id="meta"></span><span id="backup"></span><span id="clock"></span></footer>
 </div>
+
+<dialog id="pwdialog" aria-labelledby="pwtitle">
+  <form id="pwform">
+    <h2 id="pwtitle">Change password</h2>
+    <label>Current password<input type="password" id="pwcurrent" autocomplete="current-password" required></label>
+    <label>New password (8 characters or more)<input type="password" id="pwnew" autocomplete="new-password" minlength="8" maxlength="128" required></label>
+    <label>New password again<input type="password" id="pwagain" autocomplete="new-password" required></label>
+    <p id="pwmsg" role="status"></p>
+    <div class="actions"><button type="button" id="pwclose">Close</button><button type="submit">Save</button></div>
+  </form>
+</dialog>
 
 <script src="/vendor/uPlot.iife.min.js"></script>
 <script>
@@ -247,8 +268,22 @@
   function post(url){ return fetch(url, {method: "POST", headers: {"X-RTD": "1"}}); }
   getJSON("/api/me").then(function(me){
     $("#adminlink").hidden = me.role !== "admin";
-    $("#signout").hidden = !me.signed_in;
+    $("#signout").hidden = $("#changepw").hidden = !me.signed_in;
   }).catch(function(){});
+  function pwMessage(text, ok){ var m = $("#pwmsg"); m.textContent = text; m.className = ok ? "ok" : ""; }
+  $("#changepw").addEventListener("click", function(){ $("#pwform").reset(); pwMessage(""); $("#pwdialog").showModal(); });
+  $("#pwclose").addEventListener("click", function(){ $("#pwdialog").close(); });
+  $("#pwform").addEventListener("submit", function(e){
+    e.preventDefault();
+    if ($("#pwnew").value !== $("#pwagain").value) { pwMessage("The two new passwords do not match."); return; }
+    fetch("/api/password", {method: "POST", headers: {"Content-Type": "application/json", "X-RTD": "1"},
+      body: JSON.stringify({current: $("#pwcurrent").value, new: $("#pwnew").value})})
+    .then(function(r){ return r.json().then(function(b){
+      if (!r.ok) { pwMessage(typeof b.detail === "string" ? b.detail : "Could not change the password."); return; }
+      $("#pwform").reset(); pwMessage("Password changed.", true);
+    }); })
+    .catch(function(){ pwMessage("Server unreachable."); });
+  });
   $("#signout").addEventListener("click", function(){ post("/api/logout").then(function(){ location.href = "/"; }); });
   var asked = new URLSearchParams(location.search).get("device");  // "Open charts" on the admin page
   if (asked) { state.device = asked; store.set("device", asked); history.replaceState(null, "", "/"); }

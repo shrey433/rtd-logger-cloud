@@ -195,3 +195,18 @@ def test_live_stream_scope_follows_ownership_and_login(app, admin):
     user = auth.session_user(token)
     alice.post("/api/logout", headers=H)
     assert _stream_scope(user, token) is None
+
+
+def test_a_customer_can_change_their_own_password(app, admin):
+    report(admin, "rtd-a")
+    customer(admin, "Acme", "alice", "rtd-a")
+    alice, elsewhere = signed_in(app, "alice", "password-1"), signed_in(app, "alice", "password-1")
+    body = {"current": "password-1", "new": "my-own-password"}
+    assert alice.post("/api/password", json={**body, "new": "short"}, headers=H).status_code == 422
+    assert alice.post("/api/password", json=body, headers=H).status_code == 200
+    assert alice.get("/api/devices").status_code == 200
+    assert elsewhere.get("/api/devices").status_code == 401  # other signed-in devices are signed out
+    signed_in(app, "alice", "my-own-password")
+    codes = [alice.post("/api/password", json={"current": "nope", "new": "another-password"}, headers=H).status_code
+             for _ in range(10)]
+    assert codes[0] == 400 and codes[-1] == 429
